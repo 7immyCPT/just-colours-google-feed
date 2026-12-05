@@ -26,6 +26,10 @@ LOCAL_STORE    = {"store_code": GBP_STORE_CODE or STORE_ID,
 
 SHIPPING_FREE_ABOVE = 1500
 SHIPPING_RATE       = "99 ZAR"
+# Supplier-backed / pre-order items use the "Shipped From Supplier" rate, matching the
+# just-colours-shipping Cloudflare Worker (R189, free over R2500; 2-3 days processing + 3-7 delivery).
+SUPPLIER_SHIPPING_FREE_ABOVE = 2500
+SUPPLIER_SHIPPING_RATE       = "189 ZAR"
 
 # Supplier-backed / pre-order items: worst-case lead time used for Google's
 # required availability_date when we report availability=backorder.
@@ -312,10 +316,19 @@ def build_shopping(products):
             g(item, "shipping_weight", wtstr)
         if sku: g(item, "mpn", sku)
 
-        ship_price = "0 ZAR" if float(prc) >= SHIPPING_FREE_ABOVE else SHIPPING_RATE
+        if preorder:
+            ship_price = "0 ZAR" if float(prc) >= SUPPLIER_SHIPPING_FREE_ABOVE else SUPPLIER_SHIPPING_RATE
+        else:
+            ship_price = "0 ZAR" if float(prc) >= SHIPPING_FREE_ABOVE else SHIPPING_RATE
         ship = ET.SubElement(item, f"{{{NS}}}shipping")
         ET.SubElement(ship, f"{{{NS}}}country").text = "ZA"
         ET.SubElement(ship, f"{{{NS}}}price").text   = ship_price
+        if preorder:
+            if supply_flag(p) == "supplier":   # supplier has stock: 2-3 days processing
+                ET.SubElement(ship, f"{{{NS}}}min_handling_time").text = "2"
+                ET.SubElement(ship, f"{{{NS}}}max_handling_time").text = "3"
+            ET.SubElement(ship, f"{{{NS}}}min_transit_time").text = "3"
+            ET.SubElement(ship, f"{{{NS}}}max_transit_time").text = "7"
 
         added += 1
 
